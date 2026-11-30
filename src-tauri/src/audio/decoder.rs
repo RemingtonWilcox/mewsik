@@ -77,7 +77,10 @@ impl AudioDecoder {
         let time_base = track.codec_params.time_base;
         let total_duration = time_base
             .zip(track.codec_params.n_frames)
-            .map(|(base, frames)| time_to_duration(base.calc_time(frames)));
+            .map(|(base, frames)| time_to_duration(base.calc_time(frames)))
+            // Fragmented MP4 (SoundCloud and YouTube HLS) reports zero frames.
+            // A zero length clamped every seek to the start of the song.
+            .filter(|total| !total.is_zero());
         let decoder = symphonia::default::get_codecs()
             .make(&track.codec_params, &DecoderOptions::default())
             .map_err(|e| format!("Unsupported codec: {e}"))?;
@@ -287,6 +290,39 @@ mod tests {
             .collect();
         let mean = d2.iter().sum::<f32>() / d2.len() as f32;
         (d2.iter().filter(|v| **v > mean * 12.0).count(), mean)
+    }
+
+    /// Seeks a file and checks the samples match a straight decode.
+    /// `MEWSIK_SEEK_FILE="a.m4a" cargo test seek_probe -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn seek_probe() {
+        let Ok(p) = std::env::var("MEWSIK_SEEK_FILE") else {
+            return;
+        };
+        let open = || AudioDecoder::open_path(Path::new(&p)).expect("open");
+        let d = open();
+        println!(
+            "rate {} ch {} total {:?}",
+            d.sample_rate, d.channels, d.total_duration
+        );
+        for secs in [30u64, 120, 200] {
+            let mut straight = open();
+            let per_sec = straight.sample_rate as usize * straight.channels as usize;
+            let n = secs as usize * per_sec;
+            // A one-second window around the target in a straight decode.
+            let window: Vec<i16> = (&mut straight).skip(n - per_sec / 2).take(per_sec).collect();
+            let mut seeked = open();
+            let r = seeked.try_seek(std::time::Duration::from_secs(secs));
+            // AAC's first frame after a reset differs; compare 0.1 s in.
+            let lead = per_sec / 10;
+            let got: Vec<i16> = (&mut seeked).skip(lead).take(2048).collect();
+            let at = window.windows(got.len()).position(|w| w == got.as_slice());
+            let offset_ms = at.map(|i| {
+                (i as f64 - lead as f64 - (per_sec / 2) as f64) / per_sec as f64 * 1000.0
+            });
+            println!("seek {secs}s -> {:?} landed offset {:?} ms", r.map_err(|e| e.to_string()), offset_ms);
+        }
     }
 
     /// Resamples a file to 48 kHz the way the output does, with the old and
