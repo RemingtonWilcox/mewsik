@@ -30,7 +30,9 @@
 	async function findCopiedMusic() {
 		try {
 			const result = await library.scan();
-			if (result && result.new_tracks === 0) toast('No new music found');
+			if (!result) return;
+			if (result.total_files === 0) toast.error(result.errors[0] ?? "There's no music in mewsik's folder yet");
+			else if (result.new_tracks === 0) toast(`No new music. ${result.total_files.toLocaleString()} songs checked`);
 		} catch (error) {
 			toast.error(`Couldn't check for music: ${error}`);
 		}

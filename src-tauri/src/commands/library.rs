@@ -18,6 +18,14 @@ pub struct ScanResult {
 
 static SCAN_RUNNING: AtomicBool = AtomicBool::new(false);
 
+/// Clears the flag however a scan ends, so one bad file can't block the next.
+struct ScanGuard;
+impl Drop for ScanGuard {
+    fn drop(&mut self) {
+        SCAN_RUNNING.store(false, Ordering::SeqCst);
+    }
+}
+
 /// Scans every library folder. Only one scan runs at a time; a second call
 /// while one is running returns `None`. Emits `library:changed` when done.
 pub fn scan_all_blocking(
@@ -28,13 +36,20 @@ pub fn scan_all_blocking(
     if SCAN_RUNNING.swap(true, Ordering::SeqCst) {
         return None;
     }
+    let guard = ScanGuard;
     let mut total = ScanResult::default();
     let device_dir = device_files::device_music_dir();
+    log::info!("library scan started: {paths:?}, on this device: {device_dir:?}");
     let device_path = device_dir
         .as_ref()
         .map(|dir| dir.to_string_lossy().into_owned());
     for path in paths.iter().chain(device_path.as_ref()) {
-        let result = scanner::scan_directory(db, path);
+        let before = total.new_tracks;
+        let result = scanner::scan_directory_with(db, path, &mut |new_tracks| {
+            if let Some(app) = app {
+                let _ = app.emit("library:progress", before + new_tracks);
+            }
+        });
         total.total_files += result.total_files;
         total.new_tracks += result.new_tracks;
         total.updated_tracks += result.updated_tracks;
@@ -44,7 +59,7 @@ pub fn scan_all_blocking(
     if let Some(dir) = &device_dir {
         device_files::import_playlist_files(db, dir);
     }
-    SCAN_RUNNING.store(false, Ordering::SeqCst);
+    drop(guard);
     if let Some(app) = app {
         let _ = app.emit("library:changed", &total);
     }
