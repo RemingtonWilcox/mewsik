@@ -311,17 +311,23 @@ mod tests {
             let per_sec = straight.sample_rate as usize * straight.channels as usize;
             let n = secs as usize * per_sec;
             // A one-second window around the target in a straight decode.
-            let window: Vec<i16> = (&mut straight).skip(n - per_sec / 2).take(per_sec).collect();
+            let window: Vec<i16> = (&mut straight)
+                .skip(n - per_sec / 2)
+                .take(per_sec)
+                .collect();
             let mut seeked = open();
             let r = seeked.try_seek(std::time::Duration::from_secs(secs));
             // AAC's first frame after a reset differs; compare 0.1 s in.
             let lead = per_sec / 10;
             let got: Vec<i16> = (&mut seeked).skip(lead).take(2048).collect();
             let at = window.windows(got.len()).position(|w| w == got.as_slice());
-            let offset_ms = at.map(|i| {
-                (i as f64 - lead as f64 - (per_sec / 2) as f64) / per_sec as f64 * 1000.0
-            });
-            println!("seek {secs}s -> {:?} landed offset {:?} ms", r.map_err(|e| e.to_string()), offset_ms);
+            let offset_ms = at
+                .map(|i| (i as f64 - lead as f64 - (per_sec / 2) as f64) / per_sec as f64 * 1000.0);
+            println!(
+                "seek {secs}s -> {:?} landed offset {:?} ms",
+                r.map_err(|e| e.to_string()),
+                offset_ms
+            );
         }
     }
 

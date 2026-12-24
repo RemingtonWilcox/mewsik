@@ -44,6 +44,14 @@ pub fn run() {
     // Init database
     let db_path = AppConfig::db_path();
     let db = db::init_db(&db_path).expect("failed to initialize database");
+    #[cfg(target_os = "ios")]
+    if let Ok(home) = std::env::var("HOME") {
+        match metadata::device_files::rebase_stored_paths(&db, &home) {
+            Ok(0) => {}
+            Ok(moved) => log::info!("updated {moved} file paths after the app moved"),
+            Err(error) => log::warn!("could not update moved file paths: {error}"),
+        }
+    }
     let startup_download_db = db.clone();
     let _ = std::thread::Builder::new()
         .name("download-file-reconcile".to_string())

@@ -420,10 +420,24 @@ private final class MewsikNowPlaying {
 
 // MARK: - C-ABI bridge for Rust
 
+/// Documents/Music is where people drop songs from a computer. It exists from
+/// the first launch, and stays out of iCloud backups: the computer already has
+/// those files, and a big library would fill the backup.
+private func prepareMusicFolder() {
+    guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+    else { return }
+    var folder = documents.appendingPathComponent("Music", isDirectory: true)
+    try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    try? folder.setResourceValues(values)
+}
+
 @_cdecl("mewsik_now_playing_setup")
 public func mewsik_now_playing_setup(
     handler: @escaping @convention(c) (Int32, Int64) -> Void
 ) {
+    prepareMusicFolder()
     DispatchQueue.main.async {
         MewsikNowPlaying.shared.setup(handler: handler)
     }
