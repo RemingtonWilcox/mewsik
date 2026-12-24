@@ -2,7 +2,7 @@ use crate::commands::settings::ConfigState;
 use crate::db::models::*;
 use crate::db::queries;
 use crate::db::DbPool;
-use crate::metadata::scanner;
+use crate::metadata::{device_files, scanner};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Emitter, State};
@@ -29,13 +29,20 @@ pub fn scan_all_blocking(
         return None;
     }
     let mut total = ScanResult::default();
-    for path in paths {
+    let device_dir = device_files::device_music_dir();
+    let device_path = device_dir
+        .as_ref()
+        .map(|dir| dir.to_string_lossy().into_owned());
+    for path in paths.iter().chain(device_path.as_ref()) {
         let result = scanner::scan_directory(db, path);
         total.total_files += result.total_files;
         total.new_tracks += result.new_tracks;
         total.updated_tracks += result.updated_tracks;
         total.removed_tracks += result.removed_tracks;
         total.errors.extend(result.errors);
+    }
+    if let Some(dir) = &device_dir {
+        device_files::import_playlist_files(db, dir);
     }
     SCAN_RUNNING.store(false, Ordering::SeqCst);
     if let Some(app) = app {

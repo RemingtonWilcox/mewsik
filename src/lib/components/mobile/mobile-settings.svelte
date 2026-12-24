@@ -6,6 +6,7 @@
 	import type { Download } from '$lib/types';
 	import { useSearchState, type SearchSource } from '$lib/state/search.svelte';
 	import { useAppUpdater } from '$lib/state/app-updater.svelte';
+	import { useLibrary } from '$lib/state/library.svelte';
 	import {
 		ArrowUpRight,
 		ChevronRight,
@@ -13,16 +14,27 @@
 		FileText,
 		History,
 		Check,
+		FolderSync,
 		LoaderCircle
 	} from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 
 	const search = useSearchState();
 	const updater = useAppUpdater();
+	const library = useLibrary();
 
 	let downloads = $state<Download[]>([]);
 	const saved = $derived(downloads.filter((d) => d.status === 'completed').length);
 	let savingLog = $state(false);
+
+	async function findCopiedMusic() {
+		try {
+			const result = await library.scan();
+			if (result && result.new_tracks === 0) toast('No new music found');
+		} catch (error) {
+			toast.error(`Couldn't check for music: ${error}`);
+		}
+	}
 
 	async function saveLog() {
 		savingLog = true;
@@ -66,8 +78,23 @@
 				<span class="flex-1">Heard on radio</span>
 				<ChevronRight class="size-4 text-muted-foreground" />
 			</a>
+			<button
+				class="ios-row"
+				onclick={findCopiedMusic}
+				disabled={library.scanning}
+				data-testid="find-copied-music"
+			>
+				<FolderSync class="size-5 text-primary" />
+				<span class="flex-1 text-left">
+					{library.scanning ? 'Looking for music…' : 'Check for copied music'}
+				</span>
+				{#if library.scanning}<LoaderCircle class="size-4 animate-spin text-muted-foreground" />{/if}
+			</button>
 		</div>
-		<p class="ios-footnote">Downloads are kept inside mewsik and play without a connection.</p>
+		<p class="ios-footnote">
+			Downloads play without a connection. So does music you copy from a computer: put songs and .m3u8 playlists in
+			mewsik's Music folder, with a cable or the Files app.
+		</p>
 	</section>
 
 	<section>

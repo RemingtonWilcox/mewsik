@@ -17,6 +17,8 @@ export function usePlaylists() {
 	if (!started) {
 		started = true;
 		void refresh();
+		// A scan on the phone can bring in playlists copied from a computer.
+		void api.listenLibraryChanged(() => void refresh());
 	}
 	return {
 		get all() {
