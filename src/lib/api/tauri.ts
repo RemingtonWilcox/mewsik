@@ -98,6 +98,10 @@ export const isLibraryScanning = () => safeInvoke<boolean>('is_library_scanning'
 export const listenLibraryChanged = (handler: (summary: ScanSummary) => void) =>
 	listenDesktopEvent<ScanSummary>('library:changed', handler);
 
+/** Running count of songs added by a scan that is still going. */
+export const listenLibraryProgress = (handler: (newTracks: number) => void) =>
+	listenDesktopEvent<number>('library:progress', handler);
+
 export const getLibraryTracks = () => safeInvoke<LibraryTrack[]>('get_library_tracks', undefined, []);
 
 export const getAllArtists = () => safeInvoke<Artist[]>('get_all_artists', undefined, []);

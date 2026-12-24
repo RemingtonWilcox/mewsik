@@ -24,7 +24,20 @@ pub fn covers_dir() -> PathBuf {
     crate::config::AppConfig::data_dir().join("covers")
 }
 
+/// How many new songs are added between two progress reports.
+const PROGRESS_STEP: u32 = 50;
+
 pub fn scan_directory(db: &DbPool, dir_path: &str) -> ScanResult {
+    scan_directory_with(db, dir_path, &mut |_| {})
+}
+
+/// `scan_directory` that also reports the running count of new songs, so a
+/// first scan of thousands of files can show them as they arrive.
+pub fn scan_directory_with(
+    db: &DbPool,
+    dir_path: &str,
+    on_progress: &mut dyn FnMut(u32),
+) -> ScanResult {
     let mut result = ScanResult {
         total_files: 0,
         new_tracks: 0,
@@ -268,6 +281,9 @@ pub fn scan_directory(db: &DbPool, dir_path: &str) -> ScanResult {
                 let _ = queries::insert_track_source(db, &source);
 
                 result.new_tracks += 1;
+                if result.new_tracks.is_multiple_of(PROGRESS_STEP) {
+                    on_progress(result.new_tracks);
+                }
             }
             Err(e) => {
                 result

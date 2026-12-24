@@ -82,6 +82,8 @@ const artists = $derived.by(() => {
 
 const byId = $derived(new Map(tracks.map((track) => [track.id, track])));
 
+const SCAN_TOAST = 'library-scan';
+
 async function refresh() {
 	loading = true;
 	try {
@@ -102,8 +104,14 @@ function start() {
 	// A finished download is added to the library by the engine; show it.
 	onDownloadFinished(() => void refresh());
 	void api.isLibraryScanning().then((running) => (scanning = running));
+	void api.listenLibraryProgress((newTracks) => {
+		scanning = true;
+		toast.loading(`Adding your music… ${newTracks.toLocaleString()} songs so far`, { id: SCAN_TOAST });
+		if (!loading) void refresh();
+	});
 	void api.listenLibraryChanged((summary) => {
 		scanning = false;
+		toast.dismiss(SCAN_TOAST);
 		void refresh();
 		if (summary.new_tracks > 0) {
 			toast.success(`Added ${summary.new_tracks.toLocaleString()} new tracks`);

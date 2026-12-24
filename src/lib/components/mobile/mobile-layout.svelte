@@ -5,10 +5,12 @@
 	import MobilePlayerSheet from './mobile-player-sheet.svelte';
 	import MobileUpdateBanner from './mobile-update-banner.svelte';
 	import { usePlayer } from '$lib/state/player.svelte';
+	import { useLibrary } from '$lib/state/library.svelte';
 	import * as api from '$lib/api/tauri';
 
 	const { children } = $props();
 	const player = usePlayer();
+	const library = useLibrary();
 
 	let playerSheetOpen = $state(false);
 
@@ -16,11 +18,21 @@
 	// seed the iOS DB from the desktop favorites JSON bundled in the app. The
 	// command is idempotent and skips if the user already has a sizeable list.
 	onMount(() => {
+		// Music copied from a computer appears without opening Settings, also
+		// when the app was only in the background. The engine scans at launch
+		// too; a second scan is refused while one is running.
+		const findCopiedMusic = () => {
+			if (!document.hidden) void library.scan().catch(() => {});
+		};
+		findCopiedMusic();
+		document.addEventListener('visibilitychange', findCopiedMusic);
+
 		void api.seedFavoriteStationsFromBundle().then((added) => {
 			if (added > 0) {
 				window.dispatchEvent(new CustomEvent('favorites-changed'));
 			}
 		});
+		return () => document.removeEventListener('visibilitychange', findCopiedMusic);
 	});
 	let hasCurrentItem = $derived(
 		Boolean(
